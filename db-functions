@@ -813,6 +813,10 @@ check_reproducible() {
 check_signed_tag(){
 	local pkgbase="$(getpkgbase ${1})"
 	local pkgver="$(gittag_from_pkgver "$(getpkgver "${1}")")"
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		pkgver="${pkgbase}/${pkgver}"
+		pkgbase=
+	fi
 	if ! git_tag_exists "${pkgbase}" "${pkgver}"; then
 		return 1
 	fi
@@ -829,6 +833,10 @@ check_pkgbuild_checksum(){
 	local pkgfile_checksum="$(_grep_buildinfo "${1}" "pkgbuild_sha256sum")"
 
 	local gittag="$(gittag_from_pkgver "$(getpkgver "${1}")")"
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		gittag="${pkgbase}/${gittag}"
+		pkgbase=
+	fi
 
 	local sum="$(sha256sum <(git -C "${GIT_PACKAGES_CACHE}/${pkgbase}" show "${gittag}":PKGBUILD))"
 	if [[ "$pkgfile_checksum" != "${sum%% *}" ]]; then
@@ -1070,6 +1078,12 @@ fetch_pkgbuild() {
 	src="${GIT_PACKAGING_REPOS_URL}/${project_path}.git"
 	target="${GIT_PACKAGES_CACHE}/${pkgbase}"
 
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		src="${GIT_PACKAGING_REPOS_URL}"
+		target="${GIT_PACKAGES_CACHE}"
+		pkgbase=$(basename "$target")
+	fi
+
 	# avoid git operations asking for terminal input
 	export GIT_TERMINAL_PROMPT=0
 
@@ -1106,6 +1120,11 @@ git_tag_exists() {
 
 	tag=$(gittag_from_pkgver "${tag}")
 
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		tag="${pkgbase}/${tag}"
+		path="$GIT_PACKAGES_CACHE"
+	fi
+
 	if [[ ! -d "${path}" ]]; then
 		return 1
 	fi
@@ -1122,8 +1141,15 @@ git_tag_exists() {
 source_pkgbuild() {
 	local pkgbase="$1"
 	local tag=$(gittag_from_pkgver "${2}")
+	local path=PKGBUILD
 
-	. <(git -C "${GIT_PACKAGES_CACHE}/${pkgbase}" show "${tag}":PKGBUILD 2>/dev/null || echo false)
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		tag="${pkgbase}/${tag}"
+		path="${pkgbase}/PKGBUILD"
+		pkgbase=
+	fi
+
+	. <(git -C "${GIT_PACKAGES_CACHE}/${pkgbase}" show "${tag}":"${path}" 2>/dev/null || echo false)
 }
 
 # Export PKGBUILD resource following the same rules as source_pkgbuild()
@@ -1131,10 +1157,17 @@ export_from_vcs() {
 	local pkgbase="$1"
 	local tag=$(gittag_from_pkgver "${2}")
 	local dest="$3"
+	local path
+
+	if [ -n "$GIT_PACKAGING_REPOS_UNIFIED" ]; then
+		tag="${pkgbase}/${tag}"
+		path="${pkgbase}"
+		pkgbase=
+	fi
 
 	if [[ ! -e ${dest} ]]; then
 		mkdir -p "${dest}"
-		git -C "${GIT_PACKAGES_CACHE}/${pkgbase}" archive "$tag" | bsdtar -xf - -C "${dest}"
+		git -C "${GIT_PACKAGES_CACHE}/${pkgbase}" archive "$tag" "$path" | bsdtar -xf - -C "${dest}"
 	fi
 }
 
