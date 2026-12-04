@@ -550,7 +550,14 @@ check_splitpkgs() {
 		local _pkgname="$(getpkgname "${pkgfile}")"
 		local _pkgarch="$(getpkgarch "${pkgfile}")"
 		local _pkgver="$(getpkgver "${pkgfile}")"
-		local vcsnames=($(source_pkgbuild "${_pkgbase}" "${_pkgver}"; echo "${pkgname[@]}"))
+		local vcsnames=($(
+			source_pkgbuild "${_pkgbase}" "${_pkgver}"
+			for p in "${pkgname[@]}"; do
+				# Check if pkgname is relevant for current arch
+				CARCH=$_pkgarch IGNOREARCH=0 get_pkg_arch $p >/dev/null \
+				&& echo $p
+			done
+		))
 
 		# not a split package
 		(( ${#vcsnames[@]} > 1 )) || continue
