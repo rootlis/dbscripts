@@ -554,8 +554,9 @@ check_splitpkgs() {
 			source_pkgbuild "${_pkgbase}" "${_pkgver}"
 			for p in "${pkgname[@]}"; do
 				# Check if pkgname is relevant for current arch
-				CARCH=$_pkgarch IGNOREARCH=0 get_pkg_arch $p >/dev/null \
-				&& echo $p
+				a=$(CARCH=$_pkgarch IGNOREARCH=0 get_pkg_arch $p) \
+				|| continue
+				[[ $a = $_pkgarch ]] && echo $p
 			done
 		))
 
