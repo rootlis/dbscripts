@@ -136,7 +136,17 @@ for pkgbase in "${pkgbases[@]}"; do
 		fi
 
 		# remove pkgnames
-		mapfile -t pkgnames  < <(source_pkgbuild "${pkgbase}" "${_pkgver}" && printf "%s\n" "${pkgname[@]}")
+		mapfile -t pkgnames < <(
+			source_pkgbuild "${pkgbase}" "${_pkgver}"
+			set -- "${pkgname[@]}"
+			for p do
+				shift
+				# Check if pkgname is relevant for current arch
+				[[ $tarch = $(CARCH=$tarch IGNOREARCH=0 get_pkg_arch $p) ]] \
+				&& set -- $@ $p
+			done
+			printf '%s\n' $@
+		)
 		for remove_arch in "${remove_arches[@]}"; do
 			msg "Removing %s from %s [%s]..." "${pkgbase}" "${repo}" "${remove_arch}"
 			array_append remove_pkgs "${remove_arch}" "${pkgnames[*]}"
