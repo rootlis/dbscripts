@@ -62,9 +62,20 @@ for pkgbase in "${pkgbases[@]}"; do
 			if ! git_tag_exists "${pkgbase}" "${_pkgver}" && ! fetch_pkgbuild "${pkgbase}"; then
 				die "Couldn't find package %s in git!" "${pkgbase}"
 			fi
-			mapfile -t result < <(source_pkgbuild "${pkgbase}" "${_pkgver}"; \
-				get_full_version; echo "${pkgname[@]}")
+			mapfile -t result < <(
+				source_pkgbuild "${pkgbase}" "${_pkgver}"
+				get_full_version
+				set -- "${pkgname[@]}"
+				for p do
+					shift
+					# Check if pkgname is relevant for current arch
+					CARCH=$pkgarch IGNOREARCH=0 get_pkg_arch $p >/dev/null \
+					&& set -- $@ $p
+				done
+				[ $# -gt 0 ] && echo $@
+			)
 			pkgver="${result[0]}"
+
 			read -ra pkgnames <<<"${result[1]}"
 			if (( ${#pkgnames[@]} < 1 )); then
 				die "Could not read pkgname"
@@ -82,7 +93,6 @@ for pkgbase in "${pkgbases[@]}"; do
 				getpkgfile "${ftppath_from}/${pkgarch}/${pkgname}-${pkgver}-${vcsrepo_from##*-}"${PKGEXTS} >/dev/null
 			done
 			found=true
-			continue 2
 		fi
 	done
 	[[ ${found} = true ]] || die "%s not found in %s" "$pkgbase" "$repo_from"
@@ -104,6 +114,7 @@ for pkgbase in "${pkgbases[@]}"; do
 			continue
 		fi
 
+
 		if [[ ${vcsrepo_from} = ${repo_from}-${pkgarch} ]]; then
 			if [[ ${pkgarch} = any ]]; then
 				tarches=("${ARCHES[@]}")
@@ -114,8 +125,18 @@ for pkgbase in "${pkgbases[@]}"; do
 			if ! _pkgver=$(pkgver_from_state_repo "${pkgbase}" "${vcsrepo_from}"); then
 				die "%s has no entry in %s" "${pkgbase}" "${vcsrepo_from}"
 			fi
-			mapfile -t result < <(source_pkgbuild "${pkgbase}" "${_pkgver}"; \
-			    get_full_version; echo "${pkgname[@]}")
+			mapfile -t result < <(
+				source_pkgbuild "${pkgbase}" "${_pkgver}"
+				get_full_version
+				set -- "${pkgname[@]}"
+				for p do
+					shift
+					# Check if pkgname is relevant for current arch
+					[[ $pkgarch = $(CARCH=$pkgarch IGNOREARCH=0 get_pkg_arch $p) ]] \
+					&& set -- $@ $p
+				done
+				echo $@
+			)
 			pkgver="${result[0]}"
 			read -ra pkgnames <<<"${result[1]}"
 
